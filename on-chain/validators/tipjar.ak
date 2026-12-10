@@ -1,7 +1,7 @@
 use aiken/collection/list
-use cardano/address.{Address, Script}
+use cardano/address.{Script}
 use cardano/assets.{lovelace_of}
-use cardano/transaction.{Output, OutputReference, Transaction, placeholder}
+use cardano/transaction.{OutputReference, Transaction, placeholder}
 use helpers.{mock_output_reference}
 
 // Tip jar: anyone can put ADA in, and the owner takes it out.
@@ -25,8 +25,10 @@ validator tipjar {
     tx: Transaction,
   ) {
     when action is {
-      // TODO: check the signer is the owner
-      Withdraw -> True
+      Withdraw -> {
+        expect Some(d) = datum
+        list.has(tx.extra_signatories, d.owner)
+      }
       Topup -> {
         expect Some(d) = datum
         let to_jar = list.filter(
@@ -62,13 +64,12 @@ test topup_needs_some_ada() fail {
   )
 }
 
-test withdraw_works() {
-  let addr: Address = address.from_script(#"00")
-  let _ = Output {
-    address: addr,
-    value: assets.zero,
-    datum: transaction.NoDatum,
-    reference_script: None,
-  }
-  tipjar.spend(None, Withdraw, mock_output_reference(0), placeholder)
+test withdraw_by_owner() {
+  let tx = Transaction { ..placeholder, extra_signatories: [#"aa"] }
+  tipjar.spend(
+    Some(TipDatum { owner: #"aa", note: "hi" }),
+    Withdraw,
+    mock_output_reference(0),
+    tx,
+  )
 }
